@@ -1,0 +1,986 @@
+{
+  "dataset_metadata": {
+    "dataset_label": "SYNTHETIC \u2014 Generated for Portfolio Demonstration",
+    "is_synthetic": true,
+    "license": "MIT",
+    "experiment_id": "exp_checkout_express_v1",
+    "experiment_name": "1-Page Express Checkout vs. 3-Step Legacy Checkout",
+    "seed": 42,
+    "start_date": "2026-10-01T00:00:00",
+    "duration_days": 21,
+    "expected_split": {
+      "control": 0.5,
+      "treatment": 0.5
+    },
+    "raw_row_count": 107740,
+    "raw_unique_users": 106000,
+    "planted_artifacts": {
+      "exact_duplicate_rows": 1280,
+      "cross_variant_flicker_users": 460,
+      "internal_users": 414,
+      "bot_users": 534,
+      "null_page_load_ms_rows": 1590,
+      "null_country_rows": 318,
+      "negative_page_load_ms_rows": 85,
+      "negative_order_value_rows": 45
+    },
+    "dgp_notes": "True conversion lift is heterogeneous (mobile +0.85 pp, tablet +0.25 pp, desktop +0.10 pp) with a decaying novelty effect on returning users (+1.15 pp * exp(-(day-1)/3.5)). Guardrails include heavier JS latency (+4% desktop to +11% mobile), +0.22 pp payment errors, +1.2 pp mobile refund rate among buyers, and -1.6% conditional AOV."
+  },
+  "design": {
+    "experiment_id": "exp_checkout_express_v1",
+    "title": "1-Page Express Checkout vs. 3-Step Legacy Checkout",
+    "product_change": "Replace the multi-step shipping \u2192 payment \u2192 review checkout flow with a streamlined single-page express checkout that pre-fills saved addresses and surfaces one-tap payment options.",
+    "randomization_unit": "user_id (sticky 50/50 hash assignment across the 21-day window)",
+    "analysis_unit": "user_id (avoids cluster correlation / pseudoreplication from multiple sessions)",
+    "exposure_trigger": "User reaches the checkout entry step for the first time during the experiment",
+    "duration_days": 21,
+    "expected_split": {
+      "control": 0.5,
+      "treatment": 0.5
+    },
+    "alpha": 0.05,
+    "power": 0.8,
+    "target_mde_relative": 0.05,
+    "null_hypothesis": "H0: p_treatment - p_control = 0 (express checkout does not change checkout conversion rate).",
+    "alt_hypothesis": "H1: p_treatment - p_control \u2260 0 (two-sided test; express checkout changes conversion rate).",
+    "novelty_cooldown_days": 7,
+    "decision_rules": [
+      "1. INVALIDATE & FIX INSTRUMENTATION if global Sample Ratio Mismatch fails (chi-square p < 0.01).",
+      "2. SHIP if primary conversion lift is statistically significant (p < 0.05, two-sided), positive, confirmed post-novelty (Days 8-21) with no harmful guardrail breach.",
+      "3. HOLD & ITERATE if primary conversion shows a real positive gain (overall or in a high-value segment such as mobile) OR novelty decays meaningfully, AND one or more guardrails show statistically significant regression exceeding tolerance.",
+      "4. DO NOT SHIP if primary conversion lift is null/negative (CI includes 0 or favors control) or severe guardrail regressions outweigh upside."
+    ],
+    "metrics": [
+      {
+        "key": "converted",
+        "name": "Checkout Conversion Rate",
+        "role": "primary",
+        "metric_type": "proportion",
+        "unit": "rate",
+        "direction_desired": "increase",
+        "practical_threshold_label": "MDE >= +5.0% relative (~+0.60 pp)",
+        "max_acceptable_regression": null,
+        "rationale": "Directly captures whether removing checkout friction increases completed orders."
+      },
+      {
+        "key": "revenue_per_user",
+        "name": "Gross Revenue per User (RPU)",
+        "role": "secondary",
+        "metric_type": "continuous",
+        "unit": "USD",
+        "direction_desired": "increase",
+        "practical_threshold_label": "Positive incremental RPU",
+        "max_acceptable_regression": null,
+        "rationale": "Ensures conversion lift isn't offset by smaller basket sizes (conditional AOV)."
+      },
+      {
+        "key": "order_value_conditional",
+        "name": "Average Order Value (Buyers Only)",
+        "role": "secondary",
+        "metric_type": "continuous",
+        "unit": "USD",
+        "direction_desired": "non_inferior",
+        "practical_threshold_label": "Monitor basket-size dilution",
+        "max_acceptable_regression": null,
+        "rationale": "Detects whether one-click checkout shifts users toward smaller impulse purchases."
+      },
+      {
+        "key": "page_load_ms",
+        "name": "Checkout Page Load Latency",
+        "role": "guardrail",
+        "metric_type": "continuous",
+        "unit": "ms",
+        "direction_desired": "decrease",
+        "practical_threshold_label": "No regression > +50 ms mean",
+        "max_acceptable_regression": 50.0,
+        "rationale": "Extra client-side payment SDKs can slow mobile checkout and hurt long-term SEO/UX."
+      },
+      {
+        "key": "payment_error",
+        "name": "Payment Error Rate",
+        "role": "guardrail",
+        "metric_type": "proportion",
+        "unit": "rate",
+        "direction_desired": "decrease",
+        "practical_threshold_label": "No regression > +0.15 pp",
+        "max_acceptable_regression": 0.0015,
+        "rationale": "Protects payment reliability and prevents silent checkout failures."
+      },
+      {
+        "key": "refunded_conditional",
+        "name": "14-Day Refund Rate (Buyers Only)",
+        "role": "guardrail",
+        "metric_type": "proportion",
+        "unit": "rate",
+        "direction_desired": "decrease",
+        "practical_threshold_label": "No regression > +0.50 pp",
+        "max_acceptable_regression": 0.005,
+        "rationale": "Detects accidental one-tap purchases that inflate reverse-logistics and chargeback costs."
+      },
+      {
+        "key": "support_ticket",
+        "name": "Support Ticket Rate",
+        "role": "guardrail",
+        "metric_type": "proportion",
+        "unit": "rate",
+        "direction_desired": "decrease",
+        "practical_threshold_label": "No regression > +0.20 pp",
+        "max_acceptable_regression": 0.002,
+        "rationale": "Monitors customer confusion and post-checkout friction contacting support."
+      }
+    ]
+  },
+  "power": {
+    "planned_assumption_baseline": 0.12,
+    "planned": {
+      "baseline_rate": 0.12,
+      "target_rate": 0.126,
+      "mde_relative": 0.05,
+      "mde_absolute": 0.006000000000000005,
+      "alpha": 0.05,
+      "power": 0.8,
+      "allocation_ratio": 1.0,
+      "cohens_h": 0.018269590573898986,
+      "n_control_required": 47031,
+      "n_treatment_required": 47031,
+      "total_required": 94062,
+      "n_control_wald": 47036,
+      "n_treatment_wald": 47036,
+      "total_wald": 94072
+    },
+    "daily_clean_users_observed": 4980.571428571428,
+    "estimated_runtime_days_for_power": 19,
+    "recommended_min_runtime_days": 19,
+    "actual_clean_sample": {
+      "n_control": 52567,
+      "n_treatment": 52025,
+      "total": 104592,
+      "observed_control_rate": 0.12802708923849562,
+      "achieved_power_for_5pct_rel_mde": 0.8656097720169098,
+      "detectable_mde_at_80pct_power": {
+        "mde_absolute": 0.00584434634112477,
+        "mde_relative": 0.04564929481633073,
+        "target_rate": 0.1338714355796204,
+        "cohens_h": 0.01732554027624076
+      },
+      "is_powered_for_target_mde": true
+    },
+    "mde_sensitivity_grid": [
+      {
+        "baseline_rate": 0.12802708923849562,
+        "target_rate": 0.13058763102326554,
+        "mde_relative": 0.02,
+        "mde_absolute": 0.0025605417847699152,
+        "alpha": 0.05,
+        "power": 0.8,
+        "allocation_ratio": 1.0,
+        "cohens_h": 0.00763119797177525,
+        "n_control_required": 269558,
+        "n_treatment_required": 269558,
+        "total_required": 539116,
+        "n_control_wald": 269563,
+        "n_treatment_wald": 269563,
+        "total_wald": 539126
+      },
+      {
+        "baseline_rate": 0.12802708923849562,
+        "target_rate": 0.13186790191565048,
+        "mde_relative": 0.03,
+        "mde_absolute": 0.003840812677154859,
+        "alpha": 0.05,
+        "power": 0.8,
+        "allocation_ratio": 1.0,
+        "cohens_h": 0.011422926431226443,
+        "n_control_required": 120305,
+        "n_treatment_required": 120305,
+        "total_required": 240610,
+        "n_control_wald": 120310,
+        "n_treatment_wald": 120310,
+        "total_wald": 240620
+      },
+      {
+        "baseline_rate": 0.12802708923849562,
+        "target_rate": 0.1344284437004204,
+        "mde_relative": 0.05,
+        "mde_absolute": 0.006401354461924774,
+        "alpha": 0.05,
+        "power": 0.8,
+        "allocation_ratio": 1.0,
+        "cohens_h": 0.01895989060897829,
+        "n_control_required": 43669,
+        "n_treatment_required": 43669,
+        "total_required": 87338,
+        "n_control_wald": 43674,
+        "n_treatment_wald": 43674,
+        "total_wald": 87348
+      },
+      {
+        "baseline_rate": 0.12802708923849562,
+        "target_rate": 0.13826925637757528,
+        "mde_relative": 0.08,
+        "mde_absolute": 0.010242167139079661,
+        "alpha": 0.05,
+        "power": 0.8,
+        "allocation_ratio": 1.0,
+        "cohens_h": 0.030152674373910004,
+        "n_control_required": 17266,
+        "n_treatment_required": 17266,
+        "total_required": 34532,
+        "n_control_wald": 17271,
+        "n_treatment_wald": 17271,
+        "total_wald": 34542
+      },
+      {
+        "baseline_rate": 0.12802708923849562,
+        "target_rate": 0.1408297981623452,
+        "mde_relative": 0.1,
+        "mde_absolute": 0.012802708923849576,
+        "alpha": 0.05,
+        "power": 0.8,
+        "allocation_ratio": 1.0,
+        "cohens_h": 0.037542070341988754,
+        "n_control_required": 11138,
+        "n_treatment_required": 11138,
+        "total_required": 22276,
+        "n_control_wald": 11143,
+        "n_treatment_wald": 11143,
+        "total_wald": 22286
+      }
+    ]
+  },
+  "data_quality": {
+    "checks": [
+      {
+        "check_name": "exact_duplicate_event_rows",
+        "granularity": "row",
+        "affected_count": 1280,
+        "remediation": "Deduplicate by event_id (keep earliest timestamp)"
+      },
+      {
+        "check_name": "cross_variant_flicker_users",
+        "granularity": "user",
+        "affected_count": 460,
+        "remediation": "Exclude users exposed to both variants"
+      },
+      {
+        "check_name": "internal_qa_users",
+        "granularity": "user",
+        "affected_count": 414,
+        "remediation": "Exclude internal/QA employee accounts"
+      },
+      {
+        "check_name": "bot_traffic_users",
+        "granularity": "user",
+        "affected_count": 534,
+        "remediation": "Exclude flagged automated bot traffic"
+      },
+      {
+        "check_name": "null_page_load_ms_rows",
+        "granularity": "row",
+        "affected_count": 1614,
+        "remediation": "Keep user for conversion; exclude NULL from latency mean"
+      },
+      {
+        "check_name": "null_country_rows",
+        "granularity": "row",
+        "affected_count": 324,
+        "remediation": "Impute as UNKNOWN for segment reporting"
+      },
+      {
+        "check_name": "negative_page_load_ms_rows",
+        "granularity": "row",
+        "affected_count": 86,
+        "remediation": "Set corrupted negative latency to NULL (keep user for conversion)"
+      },
+      {
+        "check_name": "negative_order_value_rows",
+        "granularity": "row",
+        "affected_count": 45,
+        "remediation": "Set corrupted negative order value to NULL (exclude from AOV/RPU)"
+      }
+    ],
+    "funnel": [
+      {
+        "stage": "raw_events",
+        "row_count": 107740,
+        "unique_users": 106000
+      },
+      {
+        "stage": "after_event_dedup",
+        "row_count": 106460,
+        "unique_users": 106000
+      },
+      {
+        "stage": "clean_users_mart",
+        "row_count": 104592,
+        "unique_users": 104592
+      }
+    ],
+    "global_srm_raw": {
+      "n_control": 53521,
+      "n_treatment": 52939,
+      "total_users": 106460,
+      "expected_control_share": 0.5,
+      "expected_treatment_share": 0.5,
+      "observed_control_share": 0.5027334210031937,
+      "observed_treatment_share": 0.4972665789968063,
+      "treatment_share_delta_pp": -0.2733421003193681,
+      "chi2_stat": 3.1817020477174527,
+      "p_value": 0.07446712348862654,
+      "status": "PASS"
+    },
+    "global_srm_clean": {
+      "n_control": 52567,
+      "n_treatment": 52025,
+      "total_users": 104592,
+      "expected_control_share": 0.5,
+      "expected_treatment_share": 0.5,
+      "observed_control_share": 0.5025910203457243,
+      "observed_treatment_share": 0.49740897965427566,
+      "treatment_share_delta_pp": -0.25910203457243375,
+      "chi2_stat": 2.8086660547651827,
+      "p_value": 0.09375630623130973,
+      "status": "PASS"
+    },
+    "covariate_balance": [
+      {
+        "covariate": "user_type",
+        "dof": 1,
+        "chi2_stat": 1.3461581480477334,
+        "p_value": 0.24595087908381277,
+        "balanced": true
+      },
+      {
+        "covariate": "device",
+        "dof": 2,
+        "chi2_stat": 7.079496051949432,
+        "p_value": 0.029020638608127456,
+        "balanced": false
+      },
+      {
+        "covariate": "country",
+        "dof": 5,
+        "chi2_stat": 5.896314286269039,
+        "p_value": 0.31643911312268963,
+        "balanced": true
+      },
+      {
+        "covariate": "channel",
+        "dof": 3,
+        "chi2_stat": 1.6014586072667207,
+        "p_value": 0.6590591355245508,
+        "balanced": true
+      }
+    ],
+    "clean_null_page_load_ms": 1649,
+    "clean_null_revenue_users": 45,
+    "segment_srm_failures": 0,
+    "segment_srm_warnings": 1,
+    "daily_srm_bh_failures": 1,
+    "srm_case_study_global": {
+      "n_control": 9966,
+      "n_treatment": 9411,
+      "total_users": 19377,
+      "expected_control_share": 0.5,
+      "expected_treatment_share": 0.5,
+      "observed_control_share": 0.5143211023378232,
+      "observed_treatment_share": 0.4856788976621768,
+      "treatment_share_delta_pp": -1.4321102337823188,
+      "chi2_stat": 15.896423594983744,
+      "p_value": 6.690502491856569e-05,
+      "status": "FAIL"
+    }
+  },
+  "metrics": [
+    {
+      "n_control": 52567,
+      "n_treatment": 52025,
+      "k_control": 6730,
+      "k_treatment": 6927,
+      "control_value": 0.12802708923849562,
+      "treatment_value": 0.13314752522825565,
+      "abs_diff": 0.0051204359897600304,
+      "rel_lift": 0.03999494185344954,
+      "ci_low": 0.0010364021886740812,
+      "ci_high": 0.009205173617821433,
+      "wald_ci_low": 0.0010362607650033053,
+      "wald_ci_high": 0.009204611214516756,
+      "rel_ci_low": 0.007463818628892754,
+      "rel_ci_high": 0.07252606507800632,
+      "test_name": "Two-proportion z-test (pooled) + Newcombe-Wilson CI",
+      "statistic": 2.4573987083624873,
+      "p_value": 0.013994727000145616,
+      "significant": true,
+      "effect_size_name": "Cohen's h",
+      "effect_size": 0.015197169958145684,
+      "effect_size_label": "negligible",
+      "key": "converted",
+      "name": "Checkout Conversion Rate",
+      "role": "primary",
+      "metric_type": "proportion",
+      "unit": "rate",
+      "direction_desired": "increase",
+      "practical_threshold_label": "MDE >= +5.0% relative (~+0.60 pp)",
+      "max_acceptable_regression": null,
+      "guardrail_status": "N/A",
+      "rationale": "Directly captures whether removing checkout friction increases completed orders."
+    },
+    {
+      "n_control": 52545,
+      "n_treatment": 52002,
+      "control_value": 10.71998325245028,
+      "treatment_value": 10.977401253797932,
+      "control_p50": 0.0,
+      "treatment_p50": 0.0,
+      "control_p95": 85.3159999999999,
+      "treatment_p95": 84.85949999999997,
+      "abs_diff": 0.25741800134765214,
+      "rel_lift": 0.02401291077472667,
+      "ci_low": -0.14177762954343243,
+      "ci_high": 0.6566136322387367,
+      "bootstrap_ci_low": -0.11995483970960534,
+      "bootstrap_ci_high": 0.6526849035854739,
+      "rel_ci_low": -0.013225545805869252,
+      "rel_ci_high": 0.061251367355322474,
+      "welch_df": 104496.2279086194,
+      "test_name": "Welch's t-test + Percentile Bootstrap CI",
+      "statistic": 1.2638812064455727,
+      "p_value": 0.20627548760851902,
+      "significant": false,
+      "effect_size_name": "Cohen's d",
+      "effect_size": 0.007818287269411726,
+      "effect_size_label": "negligible",
+      "key": "revenue_per_user",
+      "name": "Gross Revenue per User (RPU)",
+      "role": "secondary",
+      "metric_type": "continuous",
+      "unit": "USD",
+      "direction_desired": "increase",
+      "practical_threshold_label": "Positive incremental RPU",
+      "max_acceptable_regression": null,
+      "guardrail_status": "N/A",
+      "rationale": "Ensures conversion lift isn't offset by smaller basket sizes (conditional AOV)."
+    },
+    {
+      "n_control": 6708,
+      "n_treatment": 6904,
+      "control_value": 83.97160405485987,
+      "treatment_value": 82.6834907300116,
+      "control_p50": 73.81,
+      "treatment_p50": 71.7,
+      "control_p95": 173.17249999999999,
+      "treatment_p95": 171.60199999999995,
+      "abs_diff": -1.2881133248482683,
+      "rel_lift": -0.015339868034517035,
+      "ci_low": -2.895093010368222,
+      "ci_high": 0.3188663606716855,
+      "bootstrap_ci_low": -2.9858235615099,
+      "bootstrap_ci_high": 0.3108040620199993,
+      "rel_ci_low": -0.034477047841992105,
+      "rel_ci_high": 0.003797311772957981,
+      "welch_df": 13608.4320373796,
+      "test_name": "Welch's t-test + Percentile Bootstrap CI",
+      "statistic": -1.5711961487006465,
+      "p_value": 0.1161603429908841,
+      "significant": false,
+      "effect_size_name": "Cohen's d",
+      "effect_size": -0.026929697365989057,
+      "effect_size_label": "negligible",
+      "mann_whitney_u": 22572206.5,
+      "mann_whitney_p": 0.010863767795877239,
+      "key": "order_value_conditional",
+      "name": "Average Order Value (Buyers Only)",
+      "role": "secondary",
+      "metric_type": "continuous",
+      "unit": "USD",
+      "direction_desired": "non_inferior",
+      "practical_threshold_label": "Monitor basket-size dilution",
+      "max_acceptable_regression": null,
+      "guardrail_status": "N/A",
+      "rationale": "Detects whether one-click checkout shifts users toward smaller impulse purchases."
+    },
+    {
+      "n_control": 51763,
+      "n_treatment": 51180,
+      "control_value": 1149.6261055193866,
+      "treatment_value": 1257.6561000390777,
+      "control_p50": 1066.3,
+      "treatment_p50": 1169.75,
+      "control_p95": 2017.1899999999994,
+      "treatment_p95": 2235.5099999999993,
+      "abs_diff": 108.02999451969117,
+      "rel_lift": 0.09396967762043351,
+      "ci_low": 102.01534319527127,
+      "ci_high": 114.04464584411107,
+      "bootstrap_ci_low": 101.85908893624664,
+      "bootstrap_ci_high": 114.18637353934945,
+      "rel_ci_low": 0.08873784503108689,
+      "rel_ci_high": 0.09920151020978002,
+      "welch_df": 101444.5336426593,
+      "test_name": "Welch's t-test + Percentile Bootstrap CI",
+      "statistic": 35.20360755581149,
+      "p_value": 7.566337946769574e-270,
+      "significant": true,
+      "effect_size_name": "Cohen's d",
+      "effect_size": 0.21958201466484087,
+      "effect_size_label": "small",
+      "mann_whitney_u": 1487600114.0,
+      "mann_whitney_p": 3.606439171925115e-256,
+      "key": "page_load_ms",
+      "name": "Checkout Page Load Latency",
+      "role": "guardrail",
+      "metric_type": "continuous",
+      "unit": "ms",
+      "direction_desired": "decrease",
+      "practical_threshold_label": "No regression > +50 ms mean",
+      "max_acceptable_regression": 50.0,
+      "guardrail_status": "BREACH",
+      "rationale": "Extra client-side payment SDKs can slow mobile checkout and hurt long-term SEO/UX."
+    },
+    {
+      "n_control": 52567,
+      "n_treatment": 52025,
+      "k_control": 1123,
+      "k_treatment": 1172,
+      "control_value": 0.021363212661936196,
+      "treatment_value": 0.02252763094666026,
+      "abs_diff": 0.0011644182847240642,
+      "rel_lift": 0.05450576667238627,
+      "ci_low": -0.0006118171297004194,
+      "ci_high": 0.0029425908716630015,
+      "wald_ci_low": -0.0006114630723482784,
+      "wald_ci_high": 0.0029402996417964068,
+      "rel_ci_low": -0.030847277677874457,
+      "rel_ci_high": 0.139858811022647,
+      "test_name": "Two-proportion z-test (pooled) + Newcombe-Wilson CI",
+      "statistic": 1.2852810288544463,
+      "p_value": 0.19869409711820551,
+      "significant": false,
+      "effect_size_name": "Cohen's h",
+      "effect_size": 0.007948646290155292,
+      "effect_size_label": "negligible",
+      "key": "payment_error",
+      "name": "Payment Error Rate",
+      "role": "guardrail",
+      "metric_type": "proportion",
+      "unit": "rate",
+      "direction_desired": "decrease",
+      "practical_threshold_label": "No regression > +0.15 pp",
+      "max_acceptable_regression": 0.0015,
+      "guardrail_status": "WATCH",
+      "rationale": "Protects payment reliability and prevents silent checkout failures."
+    },
+    {
+      "n_control": 6730,
+      "n_treatment": 6927,
+      "k_control": 286,
+      "k_treatment": 364,
+      "control_value": 0.0424962852897474,
+      "treatment_value": 0.05254800057745056,
+      "abs_diff": 0.010051715287703156,
+      "rel_lift": 0.23653162197986788,
+      "ci_low": 0.0029119251317454315,
+      "ci_high": 0.01720408043132518,
+      "wald_ci_low": 0.002921794320006204,
+      "wald_ci_high": 0.017181636255400107,
+      "rel_ci_low": 0.04957485689201885,
+      "rel_ci_high": 0.4234883870677169,
+      "test_name": "Two-proportion z-test (pooled) + Newcombe-Wilson CI",
+      "statistic": 2.758371208133428,
+      "p_value": 0.005809019078096344,
+      "significant": true,
+      "effect_size_name": "Cohen's h",
+      "effect_size": 0.047310303713320234,
+      "effect_size_label": "negligible",
+      "key": "refunded_conditional",
+      "name": "14-Day Refund Rate (Buyers Only)",
+      "role": "guardrail",
+      "metric_type": "proportion",
+      "unit": "rate",
+      "direction_desired": "decrease",
+      "practical_threshold_label": "No regression > +0.50 pp",
+      "max_acceptable_regression": 0.005,
+      "guardrail_status": "BREACH",
+      "rationale": "Detects accidental one-tap purchases that inflate reverse-logistics and chargeback costs."
+    },
+    {
+      "n_control": 52567,
+      "n_treatment": 52025,
+      "k_control": 581,
+      "k_treatment": 533,
+      "control_value": 0.011052561492951852,
+      "treatment_value": 0.010245074483421431,
+      "abs_diff": -0.0008074870095304207,
+      "rel_lift": -0.07305881175556905,
+      "ci_low": -0.002054015827448303,
+      "ci_high": 0.00043801330117228666,
+      "wald_ci_low": -0.0020514717569899785,
+      "wald_ci_high": 0.00043649773792913717,
+      "rel_ci_low": -0.18144407898601606,
+      "rel_ci_high": 0.03532645547487796,
+      "test_name": "Two-proportion z-test (pooled) + Newcombe-Wilson CI",
+      "statistic": -1.2719815453027628,
+      "p_value": 0.20337967636201715,
+      "significant": false,
+      "effect_size_name": "Cohen's h",
+      "effect_size": -0.0078684127268,
+      "effect_size_label": "negligible",
+      "key": "support_ticket",
+      "name": "Support Ticket Rate",
+      "role": "guardrail",
+      "metric_type": "proportion",
+      "unit": "rate",
+      "direction_desired": "decrease",
+      "practical_threshold_label": "No regression > +0.20 pp",
+      "max_acceptable_regression": 0.002,
+      "guardrail_status": "PASS",
+      "rationale": "Monitors customer confusion and post-checkout friction contacting support."
+    }
+  ],
+  "pitfalls": {
+    "peeking": {
+      "naive_first_sig_day": 2,
+      "obf_first_sig_day": null,
+      "day_3_snapshot": {
+        "experiment_day": 3,
+        "cum_users": 14898,
+        "info_fraction": 0.14243919229004132,
+        "control_rate": 0.13075383589059372,
+        "treatment_rate": 0.14021342698905848,
+        "abs_diff": 0.009459591098464754,
+        "rel_lift": 0.07234656661529937,
+        "ci_low": -0.0015324123581912045,
+        "ci_high": 0.02045743338646138,
+        "z_stat": 1.6869706614557756,
+        "p_value": 0.09160899346371294,
+        "naive_z_crit": 1.959963984540054,
+        "obf_z_crit": 5.193303827664604,
+        "obf_incremental_alpha": 2.0659461674732427e-07,
+        "naive_significant": false,
+        "obf_significant": false
+      },
+      "final_day_snapshot": {
+        "experiment_day": 21,
+        "cum_users": 104592,
+        "info_fraction": 1.0,
+        "control_rate": 0.12802708923849562,
+        "treatment_rate": 0.13314752522825565,
+        "abs_diff": 0.0051204359897600304,
+        "rel_lift": 0.03999494185344954,
+        "ci_low": 0.0010364021886740812,
+        "ci_high": 0.009205173617821433,
+        "z_stat": 2.4573987083624873,
+        "p_value": 0.013994727000145616,
+        "naive_z_crit": 1.959963984540054,
+        "obf_z_crit": 2.8138321503968964,
+        "obf_incremental_alpha": 0.004895478253308605,
+        "naive_significant": true,
+        "obf_significant": false
+      },
+      "aa_peeking_simulation": {
+        "n_simulations": 4000,
+        "looks": 21,
+        "p0": 0.12,
+        "nominal_alpha": 0.05,
+        "fixed_horizon_fpr": 0.05075,
+        "daily_peeking_fpr": 0.26225,
+        "fpr_inflation_multiplier": 5.244999999999999,
+        "cumulative_fpr_curve": [
+          {
+            "peek_day": 1,
+            "cumulative_fpr": 0.0485
+          },
+          {
+            "peek_day": 2,
+            "cumulative_fpr": 0.0855
+          },
+          {
+            "peek_day": 3,
+            "cumulative_fpr": 0.1055
+          },
+          {
+            "peek_day": 4,
+            "cumulative_fpr": 0.126
+          },
+          {
+            "peek_day": 5,
+            "cumulative_fpr": 0.14025
+          },
+          {
+            "peek_day": 6,
+            "cumulative_fpr": 0.1575
+          },
+          {
+            "peek_day": 7,
+            "cumulative_fpr": 0.16725
+          },
+          {
+            "peek_day": 8,
+            "cumulative_fpr": 0.17775
+          },
+          {
+            "peek_day": 9,
+            "cumulative_fpr": 0.1905
+          },
+          {
+            "peek_day": 10,
+            "cumulative_fpr": 0.199
+          },
+          {
+            "peek_day": 11,
+            "cumulative_fpr": 0.20625
+          },
+          {
+            "peek_day": 12,
+            "cumulative_fpr": 0.21475
+          },
+          {
+            "peek_day": 13,
+            "cumulative_fpr": 0.22175
+          },
+          {
+            "peek_day": 14,
+            "cumulative_fpr": 0.2275
+          },
+          {
+            "peek_day": 15,
+            "cumulative_fpr": 0.2315
+          },
+          {
+            "peek_day": 16,
+            "cumulative_fpr": 0.24
+          },
+          {
+            "peek_day": 17,
+            "cumulative_fpr": 0.24275
+          },
+          {
+            "peek_day": 18,
+            "cumulative_fpr": 0.24925
+          },
+          {
+            "peek_day": 19,
+            "cumulative_fpr": 0.255
+          },
+          {
+            "peek_day": 20,
+            "cumulative_fpr": 0.25875
+          },
+          {
+            "peek_day": 21,
+            "cumulative_fpr": 0.26225
+          }
+        ]
+      }
+    },
+    "multiple_testing": {
+      "num_tests": 29,
+      "raw_significant_count": 7,
+      "bonferroni_significant_count": 2,
+      "holm_significant_count": 2,
+      "bh_significant_count": 3,
+      "theoretical_fwer_if_all_null": 0.7740644590074345,
+      "empirical_fwer_raw_sim": 0.766,
+      "empirical_fwer_bonferroni_sim": 0.0528,
+      "sim_trials": 5000
+    },
+    "novelty": {
+      "cooldown_days": 7,
+      "windows": [
+        {
+          "cohort": "all",
+          "window": "Early (Days 1-7)",
+          "n_control": 17495,
+          "n_treatment": 17135,
+          "control_rate": 0.12489282652186338,
+          "treatment_rate": 0.1343449080828713,
+          "abs_diff": 0.009452081561007922,
+          "rel_lift": 0.07568154091983237,
+          "ci_low": 0.002377034938032276,
+          "ci_high": 0.01653138918270246,
+          "p_value": 0.008827221971828133,
+          "significant": true
+        },
+        {
+          "cohort": "all",
+          "window": "Steady-State (Days 8-21)",
+          "n_control": 35072,
+          "n_treatment": 34890,
+          "control_rate": 0.12959055656934307,
+          "treatment_rate": 0.13255947262826023,
+          "abs_diff": 0.002968916058917165,
+          "rel_lift": 0.02290997228126357,
+          "ci_low": -0.0020327029392832553,
+          "ci_high": 0.007971071868603212,
+          "p_value": 0.24464244282393321,
+          "significant": false
+        },
+        {
+          "cohort": "all",
+          "window": "Full Window (Days 1-21)",
+          "n_control": 52567,
+          "n_treatment": 52025,
+          "control_rate": 0.12802708923849562,
+          "treatment_rate": 0.13314752522825565,
+          "abs_diff": 0.0051204359897600304,
+          "rel_lift": 0.03999494185344954,
+          "ci_low": 0.0010364021886740812,
+          "ci_high": 0.009205173617821433,
+          "p_value": 0.013994727000145616,
+          "significant": true
+        },
+        {
+          "cohort": "returning",
+          "window": "Early (Days 1-7)",
+          "n_control": 11488,
+          "n_treatment": 11164,
+          "control_rate": 0.13483635097493035,
+          "treatment_rate": 0.14770691508419923,
+          "abs_diff": 0.012870564109268873,
+          "rel_lift": 0.09545322174776039,
+          "ci_low": 0.003799346705326969,
+          "ci_high": 0.021949530042788122,
+          "p_value": 0.005415079688599135,
+          "significant": true
+        },
+        {
+          "cohort": "returning",
+          "window": "Steady-State (Days 8-21)",
+          "n_control": 22861,
+          "n_treatment": 22652,
+          "control_rate": 0.14037006255194437,
+          "treatment_rate": 0.1472717640826417,
+          "abs_diff": 0.0069017015306973295,
+          "rel_lift": 0.049167902366242355,
+          "ci_low": 0.0004540001648821561,
+          "ci_high": 0.013350623274509378,
+          "p_value": 0.035900696248756775,
+          "significant": true
+        },
+        {
+          "cohort": "returning",
+          "window": "Full Window (Days 1-21)",
+          "n_control": 34349,
+          "n_treatment": 33816,
+          "control_rate": 0.13851931642842585,
+          "treatment_rate": 0.14741542465105276,
+          "abs_diff": 0.008896108222626903,
+          "rel_lift": 0.06422287123560566,
+          "ci_low": 0.0036407096179653627,
+          "ci_high": 0.014152898450423302,
+          "p_value": 0.0009069424641098742,
+          "significant": true
+        },
+        {
+          "cohort": "new",
+          "window": "Early (Days 1-7)",
+          "n_control": 6007,
+          "n_treatment": 5971,
+          "control_rate": 0.10587647744298319,
+          "treatment_rate": 0.1093619159269804,
+          "abs_diff": 0.003485438483997211,
+          "rel_lift": 0.03291985687636978,
+          "ci_low": -0.0076195250600924625,
+          "ci_high": 0.01459550307727336,
+          "p_value": 0.5382443362662229,
+          "significant": false
+        },
+        {
+          "cohort": "new",
+          "window": "Steady-State (Days 8-21)",
+          "n_control": 12211,
+          "n_treatment": 12238,
+          "control_rate": 0.10940954876750471,
+          "treatment_rate": 0.1053276679195947,
+          "abs_diff": -0.004081880847910002,
+          "rel_lift": -0.037308268737895944,
+          "ci_low": -0.011846410963528411,
+          "ci_high": 0.0036809705549086334,
+          "p_value": 0.30261739223734396,
+          "significant": false
+        },
+        {
+          "cohort": "new",
+          "window": "Full Window (Days 1-21)",
+          "n_control": 18218,
+          "n_treatment": 18209,
+          "control_rate": 0.10824459325941377,
+          "treatment_rate": 0.10665055741666209,
+          "abs_diff": -0.0015940358427516815,
+          "rel_lift": -0.014726239849518374,
+          "ci_low": -0.007955952317155703,
+          "ci_high": 0.0047676793779485565,
+          "p_value": 0.6232802865521688,
+          "significant": false
+        }
+      ],
+      "trend_regression": {
+        "returning": {
+          "slope_per_day_pp": -0.041016134153368855,
+          "slope_se_pp": 0.05218160224296145,
+          "p_value": 0.43185182776591,
+          "significant_decay": false,
+          "intercept_pp": 1.32160050378408
+        },
+        "new": {
+          "slope_per_day_pp": 0.015604201756745803,
+          "slope_se_pp": 0.08111048521438402,
+          "p_value": 0.8474429485742813,
+          "significant_decay": false,
+          "intercept_pp": -0.3210907853518718
+        },
+        "all": {
+          "slope_per_day_pp": -0.022258193482184534,
+          "slope_se_pp": 0.046564359224850325,
+          "p_value": 0.6326436358817705,
+          "significant_decay": false,
+          "intercept_pp": 0.7461174693110757
+        }
+      },
+      "returning_early_vs_late_drop_pp": 0.5968862578571543,
+      "new_early_vs_late_drop_pp": 0.7567319331907213,
+      "novelty_effect_detected": false
+    }
+  },
+  "recommendation": {
+    "verdict": "HOLD & ITERATE",
+    "badge_color": "amber",
+    "headline": "Do not roll out globally yet \u2014 full-window conversion lift is positive (strongest on mobile), but early-to-late lift attenuation (Weeks 2\u20133 non-significant; linear decay trend not significant) and guardrail regressions require targeted engineering fixes first.",
+    "rationale": [
+      "Data integrity passed: global SRM clean (p = 0.094, 52,567 control vs. 52,025 treatment).",
+      "Full-window conversion lift: +0.51 pp (+4.00% relative, 95% CI [+0.10, +0.92] pp, p = 1.399e-02).",
+      "Early vs. steady-state check: Days 1-7 showed +0.95 pp vs. Days 8-21 at +0.30 pp (p = 2.446e-01).",
+      "Revenue per user (RPU): +0.26 USD/user (+2.40% relative, p = 2.063e-01).",
+      "Guardrail BREACH (2): Checkout Page Load Latency (+108.0 ms), 14-Day Refund Rate (Buyers Only) (+1.01 pp).",
+      "Guardrail WATCH (1): Payment Error Rate."
+    ],
+    "next_steps": [
+      "Performance engineering: code-split/lazy-load payment SDKs to bring checkout page load latency back inside the +50 ms guardrail budget.",
+      "Refund mitigation: add a lightweight order confirmation summary/undo toast on mobile one-tap checkout to curb accidental orders.",
+      "Payment reliability: audit treatment-side payment errors by device/country before re-testing.",
+      "Re-run a 14\u201321 day A/B test on the fixed v2 flow (prioritizing mobile if desktop remains flat after post-novelty check)."
+    ],
+    "breached_guardrails": [
+      "Checkout Page Load Latency",
+      "14-Day Refund Rate (Buyers Only)"
+    ],
+    "watched_guardrails": [
+      "Payment Error Rate"
+    ],
+    "mobile_bh_significant_win": true,
+    "steady_state_all": {
+      "cohort": "all",
+      "window": "Steady-State (Days 8-21)",
+      "n_control": 35072,
+      "n_treatment": 34890,
+      "control_rate": 0.12959055656934307,
+      "treatment_rate": 0.13255947262826023,
+      "abs_diff": 0.002968916058917165,
+      "rel_lift": 0.02290997228126357,
+      "ci_low": -0.0020327029392832553,
+      "ci_high": 0.007971071868603212,
+      "p_value": 0.24464244282393321,
+      "significant": false
+    }
+  }
+}

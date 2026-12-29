@@ -1,0 +1,9 @@
+check_name,granularity,affected_count,remediation
+exact_duplicate_event_rows,row,1280,Deduplicate by event_id (keep earliest timestamp)
+cross_variant_flicker_users,user,460,Exclude users exposed to both variants
+internal_qa_users,user,414,Exclude internal/QA employee accounts
+bot_traffic_users,user,534,Exclude flagged automated bot traffic
+null_page_load_ms_rows,row,1614,Keep user for conversion; exclude NULL from latency mean
+null_country_rows,row,324,Impute as UNKNOWN for segment reporting
+negative_page_load_ms_rows,row,86,Set corrupted negative latency to NULL (keep user for conversion)
+negative_order_value_rows,row,45,Set corrupted negative order value to NULL (exclude from AOV/RPU)
