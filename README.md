@@ -1,5 +1,10 @@
 # Checkout Flow A/B Test Analyzer
 
+[![Live Demo — Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://checkout-ab-test-analyzer-dhutmnwmsdat3oxemeuhge.streamlit.app/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+**Live Dashboard:** [Open on Streamlit Community Cloud](https://checkout-ab-test-analyzer-dhutmnwmsdat3oxemeuhge.streamlit.app/)
+
 An end-to-end, SQL-backed experimentation analysis pipeline and interactive **Streamlit** dashboard evaluating a **1-Page Express Checkout (`treatment`)** vs. a **3-Step Legacy Checkout (`control`)** across **104,592 cleaned synthetic users** over 21 days.
 
 > **Dataset Transparency:** All datasets in `data/raw/` are **100% synthetic** (`seed=42` primary experiment; `seed=123` broken SRM case study), generated deterministically by [`src/generate_data.py`](src/generate_data.py) under the **MIT License**. No real company or customer data is used. See [`data/README_DATA.md`](data/README_DATA.md) for the schema, DGP assumptions, and planted telemetry artifacts.
